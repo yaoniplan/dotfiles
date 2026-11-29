@@ -44,32 +44,60 @@
         return el;
       })();
 
-      renderMathInElement(document.body, { delimiters });
+      // Initialize KaTeX rendering on initial static nodes
+      if (typeof renderMathInElement === "function") {
+        renderMathInElement(document.body, { delimiters });
+      }
+
+      const resolveTargetUrl = () => {
+        // 1. Detect appended URL (no Cloudflare rewrite needed)
+        const raw = decodeURIComponent(location.pathname.slice(1));
+        if (/^https?:\/\//i.test(raw)) {
+          return raw;
+        }
+
+        // 2. Detect ?url=
+        const params = new URLSearchParams(location.search);
+        const markdownUrl = params.get("url");
+        if (markdownUrl) {
+          return markdownUrl;
+        }
+
+        // 3. Default
+        return "/assets/profile.md";
+      };
 
       const fetchMarkdown = async (url, fallback = false) => {
         try {
           const response = await fetch(url);
-          if (!response.ok) throw new Error("Network response was not ok");
+          if (!response.ok) {
+            throw new Error("Network response was not ok");
+          }
 
           baseEl.href = new URL(".", new URL(url, location.href)).href;
+          const markdown = await response.text();
           const markdownEl = document.querySelector("#markdown-content");
-          markdownEl.innerHTML = marked(await response.text());
-          renderMathInElement(markdownEl, { delimiters });
+          markdownEl.innerHTML = typeof marked === "function" ? marked(markdown) : markdown;
+
+          if (typeof renderMathInElement === "function") {
+            renderMathInElement(markdownEl, { delimiters });
+          }
         } catch (error) {
           console.error("Error loading markdown file:", error);
           if (!fallback) {
             baseEl.href = location.origin + "/";
-            fetchMarkdown("/assets/profile.md", true);
+            await fetchMarkdown("/assets/profile.md", true);
           }
         }
       };
 
-      const raw = decodeURIComponent(location.pathname.slice(1));
-      const url = /^https?:\/\//i.test(raw)
-        ? raw
-        : (new URLSearchParams(location.search).get("url") || "/assets/profile.md");
+      window.loadMarkdownUrl = fetchMarkdown;
 
-      fetchMarkdown(url);
+      window.addEventListener("popstate", () => {
+        fetchMarkdown(resolveTargetUrl());
+      });
+
+      fetchMarkdown(resolveTargetUrl());
     });
   </script>
 </body>
