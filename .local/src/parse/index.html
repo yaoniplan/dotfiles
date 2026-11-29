@@ -34,63 +34,42 @@
 
   <script>
     document.addEventListener("DOMContentLoaded", function() {
-      // Initialize KaTeX rendering
-      renderMathInElement(document.body, {
-        delimiters: [
-          { left: "$$", right: "$$", display: true },
-          { left: "$", right: "$", display: false }
-        ]
-      });
+      const delimiters = [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false }
+      ];
+      const baseEl = (() => {
+        const el = document.createElement("base");
+        document.head.prepend(el);
+        return el;
+      })();
 
-      const fetchMarkdown = async (url) => {
+      renderMathInElement(document.body, { delimiters });
+
+      const fetchMarkdown = async (url, fallback = false) => {
         try {
           const response = await fetch(url);
-          if (!response.ok) {
-            throw new Error('Network response was not ok');
-          }
-          const markdown = await response.text();
-          const html = marked(markdown);
-          const markdownEl = document.querySelector('#markdown-content');
-          markdownEl.innerHTML = html;
+          if (!response.ok) throw new Error("Network response was not ok");
 
-          // Re-render KaTeX expressions in the new content
-          renderMathInElement(markdownEl, {
-            delimiters: [
-              { left: "$$", right: "$$", display: true },
-              { left: "$", right: "$", display: false }
-            ]
-          });
+          baseEl.href = new URL(".", new URL(url, location.href)).href;
+          const markdownEl = document.querySelector("#markdown-content");
+          markdownEl.innerHTML = marked(await response.text());
+          renderMathInElement(markdownEl, { delimiters });
         } catch (error) {
-          console.error('Error loading markdown file:', error);
-          // Fallback to default Markdown file if there's an error
-          fetchMarkdown('/assets/profile.md');
+          console.error("Error loading markdown file:", error);
+          if (!fallback) {
+            baseEl.href = location.origin + "/";
+            fetchMarkdown("/assets/profile.md", true);
+          }
         }
-      }
-
-      // URL loading logic (supports both ?url= and appended URL)
-      const loadUrl = () => {
-        // 1. Detect appended URL (no Cloudflare rewrite needed)
-        const raw = decodeURIComponent(window.location.pathname.slice(1));
-
-        if (raw.startsWith("https://") || raw.startsWith("http://")) {
-          fetchMarkdown(raw);
-          return;
-        }
-
-        // 2. Detect ?url=
-        const params = new URLSearchParams(window.location.search);
-        const markdownUrl = params.get("url");
-        if (markdownUrl) {
-          fetchMarkdown(markdownUrl);
-          return;
-        }
-
-        // 3. Default
-        const defaultMarkdownUrl = "/assets/profile.md";
-        fetchMarkdown(defaultMarkdownUrl);
       };
 
-      loadUrl();
+      const raw = decodeURIComponent(location.pathname.slice(1));
+      const url = /^https?:\/\//i.test(raw)
+        ? raw
+        : (new URLSearchParams(location.search).get("url") || "/assets/profile.md");
+
+      fetchMarkdown(url);
     });
   </script>
 </body>
