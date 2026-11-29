@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Yaoniplan Sidebar
 // @namespace    https://github.com/yaoniplan/dotfiles/tree/master/.local/src/userscript
-// @version      1.0.0
+// @version      1.0.1
 // @description  Minimal sidebar — local-first list, optional remote, fzf search
 // @match        https://yaoniplan.eu.org/*
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIj4KICA8IS0tIENpcmNsZSAoTWF4aW1pemVkIHNpemUpIC0tPgogIDxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMjM2IiBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBzdHJva2Utd2lkdGg9IjM0IiAvPgogIAogIDwhLS0gVXBwZXIgTGluZSAoRmxhdCBlbmRzLCBsZWZ0LWFsaWduZWQpIC0tPgogIDxsaW5lIHgxPSIxNDgiIHkxPSIyMDAiIHgyPSIzNTgiIHkyPSIyMDAiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS13aWR0aD0iMzQiIHN0cm9rZS1saW5lY2FwPSJidXR0IiAvPgogIAogIDwhLS0gTG93ZXIgTGluZSAoRmxhdCBlbmRzLCBsZWZ0LWFsaWduZWQpIC0tPgogIDxsaW5lIHgxPSIxNDgiIHkxPSIzMjAiIHgyPSIyNjgiIHkyPSIzMjAiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS13aWR0aD0iMzQiIHN0cm9rZS1saW5lY2FwPSJidXR0IiAvPgo8L3N2Zz4K
@@ -302,22 +302,18 @@
     renderList();
   }
 
-  async function openUrl(url, fromHistory = false, preloadedText = null) {
+  async function openUrl(url, fromHistory = false) {
     if (!url) return;
-    const markdownEl = document.querySelector('#markdown-content');
-    if (!markdownEl) { location.href = BASE + url; return; }
+    if (typeof window.loadMarkdownUrl !== 'function') {
+      location.href = BASE + url;
+      return;
+    }
 
     setStatus('Loading…');
     try {
-      const markdown = preloadedText != null ? preloadedText : await fetchText(url);
-      markdownEl.innerHTML = typeof marked === 'function' ? marked(markdown) : markdown;
-      if (typeof renderMathInElement === 'function') {
-        renderMathInElement(markdownEl, {
-          delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
-        });
-      }
       currentUrl = url;
       if (!fromHistory) history.pushState({ url }, '', BASE + url);
+      await window.loadMarkdownUrl(url);
       renderList();
       searchEl.value = '';
       filterList();
@@ -410,13 +406,13 @@
     if (isValidHttpUrl(value) && !urls.includes(value)) {
       try {
         setStatus('Validating…');
-        const text = await validateMarkdownUrl(value);
+        await validateMarkdownUrl(value);
         setStatus('Adding…');
         urls = [value, ...urls];
         await persist(urls);
         searchEl.value = '';
         filterList();
-        await openUrl(value, false, text);
+        await openUrl(value, false);
       } catch (e) {
         setStatus(e.message === 'Not valid Markdown' ? 'Not valid Markdown' : 'Add failed', true);
       }
